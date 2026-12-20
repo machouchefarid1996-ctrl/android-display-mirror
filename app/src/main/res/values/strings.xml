@@ -144,6 +144,8 @@
     <string name="show_sunshine_cursor_desc">Show a cursor overlay on the device screen for Moonlight mouse input.</string>
     <string name="sunshine_h265">Use H.265 (HEVC)</string>
     <string name="sunshine_h265_desc">Stream in H.265 when this device supports it. Turn off to force H.264 instead.</string>
+    <string name="sunshine_uinput_gamepad">Virtual Gamepad (Root / uinput)</string>
+    <string name="sunshine_uinput_gamepad_desc">Create a real kernel /dev/uinput virtual Xbox 360 controller for Moonlight gamepad input. Requires root (su).</string>
     <string name="sunshine_device_name">Device name</string>
     <string name="section_airplay_controls">Controls</string>
     <string name="section_airplay">AirPlay Settings</string>

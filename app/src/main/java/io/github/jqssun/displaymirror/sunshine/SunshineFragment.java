@@ -125,6 +125,15 @@ public class SunshineFragment extends Fragment {
           SunshineHost.updateHevcMode();
         });
 
+    MaterialSwitch uinputGamepadCheckbox =
+        view.findViewById(R.id.sunshine_uinput_gamepad_checkbox);
+    uinputGamepadCheckbox.setChecked(Pref.getSunshineUinputGamepad());
+    uinputGamepadCheckbox.setOnCheckedChangeListener(
+        (b, c) -> {
+          preferences.edit().putBoolean(Pref.KEY_SUNSHINE_UINPUT_GAMEPAD, c).apply();
+          SunshineHost.updateUinputGamepadMode(requireContext());
+        });
+
     boolean autoConnect = Pref.getSunshineAutoConnectClient();
     autoConnectCheckbox.setChecked(autoConnect);
     clientConnectionContainer.setVisibility(autoConnect ? View.VISIBLE : View.GONE);

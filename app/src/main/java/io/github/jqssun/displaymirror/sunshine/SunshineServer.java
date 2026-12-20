@@ -96,6 +96,7 @@ public class SunshineServer {
   // full teardown after last session
   private static void _stopProjection() {
     State.log("stopping Sunshine projection");
+    stopUinputGamepad();
     SunshineCursorOverlay.hide();
     CreateVirtualDisplay.powerOnScreen();
     CreateVirtualDisplay.restoreAspectRatio();
@@ -107,6 +108,12 @@ public class SunshineServer {
   public static native void startAudioRecording(Object audioRecord, int framesPerPacket);
 
   public static native void setHevcSupported(boolean supported);
+
+  public static native void setUinputGamepadEnabled(boolean enabled);
+
+  public static native void setUinputSocketPath(String path);
+
+  public static native void stopUinputGamepad();
 
   public static void showEncoderError(String errorMessage) {
     new Handler(Looper.getMainLooper())

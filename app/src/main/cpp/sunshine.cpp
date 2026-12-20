@@ -14,6 +14,7 @@
 #include "moonlight-common-c/src/Input.h"
 #include "video_colorspace.h"
 #include "airplay_bridge.h"
+#include "uinput_gamepad_client.h"
 
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaFormat.h>
@@ -50,6 +51,8 @@ static jmethodID handleKeyboardMethod = nullptr;
 
 static jclass sunshineGamepadClass = nullptr;
 static jmethodID handleGamepadStateMethod = nullptr;
+static jmethodID startRootHelperMethod = nullptr;
+static jmethodID stopRootHelperMethod = nullptr;
 
 
 JNIEXPORT void JNICALL
@@ -105,9 +108,11 @@ Java_io_github_jqssun_displaymirror_sunshine_SunshineServer_start(JNIEnv *env, j
         env->DeleteLocalRef(gamepadClass);
 
         handleGamepadStateMethod = env->GetStaticMethodID(sunshineGamepadClass, "handleGamepadState", "(IIIIIII)V");
+        startRootHelperMethod = env->GetStaticMethodID(sunshineGamepadClass, "startRootHelper", "(Ljava/lang/String;)V");
+        stopRootHelperMethod = env->GetStaticMethodID(sunshineGamepadClass, "stopRootHelper", "()V");
 
-        if (!handleGamepadStateMethod) {
-            BOOST_LOG(warning) << "Failed to cache gamepad handler method ID"sv;
+        if (!handleGamepadStateMethod || !startRootHelperMethod || !stopRootHelperMethod) {
+            BOOST_LOG(warning) << "Failed to cache gamepad handler method IDs"sv;
         }
     } else {
         BOOST_LOG(error) << "Failed to find SunshineGamepad class at startup"sv;
@@ -185,6 +190,8 @@ Java_io_github_jqssun_displaymirror_sunshine_SunshineServer_cleanup(JNIEnv *env,
         env->DeleteGlobalRef(sunshineGamepadClass);
         sunshineGamepadClass = nullptr;
         handleGamepadStateMethod = nullptr;
+        startRootHelperMethod = nullptr;
+        stopRootHelperMethod = nullptr;
     }
 }
 
@@ -263,8 +270,29 @@ Java_io_github_jqssun_displaymirror_sunshine_SunshineServer_setHevcSupported(JNI
     video::active_hevc_mode = supported ? 2 : 1;
 }
 
+JNIEXPORT void JNICALL
+Java_io_github_jqssun_displaymirror_sunshine_SunshineServer_setUinputGamepadEnabled(JNIEnv *env, jclass clazz, jboolean enabled) {
+    uinput_gamepad_client::set_enabled(enabled == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_jqssun_displaymirror_sunshine_SunshineServer_setUinputSocketPath(JNIEnv *env, jclass clazz, jstring path) {
+    if (path == nullptr) {
+        return;
+    }
+    const char *str = env->GetStringUTFChars(path, nullptr);
+    uinput_gamepad_client::set_socket_path(str);
+    env->ReleaseStringUTFChars(path, str);
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_jqssun_displaymirror_sunshine_SunshineServer_stopUinputGamepad(JNIEnv *env, jclass clazz) {
+    uinput_gamepad_client::shutdown();
+}
+
 JNIEXPORT jboolean JNICALL
 Java_io_github_jqssun_displaymirror_sunshine_SunshineServer_exitServer(JNIEnv *env, jclass clazz) {
+    uinput_gamepad_client::shutdown();
     auto broadcast_shutdown_event = mail::man->event<bool>(mail::broadcast_shutdown);
     broadcast_shutdown_event->raise(true);
     if (stream::session::getRunningSessions() == 0) {
@@ -1002,6 +1030,68 @@ namespace sunshine_callbacks {
         }
 
         jvm->DetachCurrentThread();
+    }
+
+    void callJavaStartUinputHelper(const std::string &socketPath) {
+        if (jvm == nullptr || sunshineGamepadClass == nullptr || startRootHelperMethod == nullptr) {
+            BOOST_LOG(error) << "Cannot start uinput helper: JNI refs not initialized"sv;
+            return;
+        }
+
+        JNIEnv *env = nullptr;
+        bool attached = false;
+        jint envRes = jvm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6);
+        if (envRes == JNI_EDETACHED) {
+            if (jvm->AttachCurrentThread(&env, nullptr) != JNI_OK) {
+                BOOST_LOG(error) << "Failed to attach thread to start uinput helper"sv;
+                return;
+            }
+            attached = true;
+        } else if (envRes != JNI_OK) {
+            return;
+        }
+
+        jstring jpath = env->NewStringUTF(socketPath.c_str());
+        env->CallStaticVoidMethod(sunshineGamepadClass, startRootHelperMethod, jpath);
+        env->DeleteLocalRef(jpath);
+
+        if (env->ExceptionCheck()) {
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+        }
+
+        if (attached) {
+            jvm->DetachCurrentThread();
+        }
+    }
+
+    void callJavaStopUinputHelper() {
+        if (jvm == nullptr || sunshineGamepadClass == nullptr || stopRootHelperMethod == nullptr) {
+            return;
+        }
+
+        JNIEnv *env = nullptr;
+        bool attached = false;
+        jint envRes = jvm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6);
+        if (envRes == JNI_EDETACHED) {
+            if (jvm->AttachCurrentThread(&env, nullptr) != JNI_OK) {
+                return;
+            }
+            attached = true;
+        } else if (envRes != JNI_OK) {
+            return;
+        }
+
+        env->CallStaticVoidMethod(sunshineGamepadClass, stopRootHelperMethod);
+
+        if (env->ExceptionCheck()) {
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+        }
+
+        if (attached) {
+            jvm->DetachCurrentThread();
+        }
     }
 
     void callJavaOnVideoFrame(const uint8_t* data, size_t size, bool isKeyframe) {

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "../uinput_gamepad_client.h"
 
 namespace fs = std::filesystem;
 
@@ -15,10 +16,22 @@ namespace platf {
         return "Mirror";
     }
     std::vector<supported_gamepad_t> gamepads_list {
+        {"x360", true, ""},
     };
     std::vector<supported_gamepad_t> &supported_gamepads(input_t *input) {
-        // TODO
         return gamepads_list;
+    }
+
+    int alloc_gamepad(input_t &input, const gamepad_id_t &id, const gamepad_arrival_t &metadata, feedback_queue_t feedback_queue) {
+        return uinput_gamepad_client::alloc_gamepad(id.globalIndex);
+    }
+
+    void free_gamepad(input_t &input, int nr) {
+        uinput_gamepad_client::free_gamepad(nr);
+    }
+
+    void gamepad_update(input_t &input, int nr, const gamepad_state_t &gamepad_state) {
+        uinput_gamepad_client::gamepad_update(nr, gamepad_state);
     }
     std::string get_mac_address(const std::string_view &address) {
         // TODO

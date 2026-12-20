@@ -23,6 +23,7 @@ extern "C" {
 #include "config.h"
 #include "globals.h"
 #include "input.h"
+#include "uinput_gamepad_client.h"
 #include "logging.h"
 #include "platform/common.h"
 #include "thread_pool.h"
@@ -118,8 +119,8 @@ namespace input {
   static std::bitset<platf::MAX_GAMEPADS> gamepadMask {};
 
   void free_gamepad(platf::input_t &platf_input, int id) {
-//    platf::gamepad_update(platf_input, id, platf::gamepad_state_t {});
-//    platf::free_gamepad(platf_input, id);
+    platf::gamepad_update(platf_input, id, platf::gamepad_state_t {});
+    platf::free_gamepad(platf_input, id);
 
     free_id(gamepadMask, id);
   }
@@ -878,10 +879,10 @@ sunshine_callbacks::callJavaOnKeyboard(VKEY_MENU, true, flags);
     }
 
     // Allocate a new gamepad
-//    if (platf::alloc_gamepad(platf_input, {id, packet->controllerNumber}, arrival, input->feedback_queue)) {
-//      free_id(gamepadMask, id);
-//      return;
-//    }
+    if (platf::alloc_gamepad(platf_input, {id, packet->controllerNumber}, arrival, input->feedback_queue)) {
+      free_id(gamepadMask, id);
+      return;
+    }
 
     input->gamepads[packet->controllerNumber].id = id;
   }
@@ -1131,10 +1132,10 @@ sunshine_callbacks::callJavaOnKeyboard(VKEY_MENU, true, flags);
         return;
       }
 
-//      if (platf::alloc_gamepad(platf_input, {id, (uint8_t) packet->controllerNumber}, {}, input->feedback_queue)) {
-//        free_id(gamepadMask, id);
-//        return;
-//      }
+      if (platf::alloc_gamepad(platf_input, {id, (uint8_t) packet->controllerNumber}, {}, input->feedback_queue)) {
+        free_id(gamepadMask, id);
+        return;
+      }
 
       gamepad.id = id;
     } else if (!(packet->activeGamepadMask & (1 << packet->controllerNumber)) && gamepad.id >= 0) {
@@ -1196,18 +1197,18 @@ sunshine_callbacks::callJavaOnKeyboard(VKEY_MENU, true, flags);
             // Force the back button up
             gamepad.back_button_state = button_state_e::UP;
             state.buttonFlags &= ~platf::BACK;
-//            platf::gamepad_update(platf_input, gamepad.id, state);
+            platf::gamepad_update(platf_input, gamepad.id, state);
 
             // Press Home button
             state.buttonFlags |= platf::HOME;
-//            platf::gamepad_update(platf_input, gamepad.id, state);
+            platf::gamepad_update(platf_input, gamepad.id, state);
 
             // Sleep for a short time to allow the input to be detected
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
             // Release Home button
             state.buttonFlags &= ~platf::HOME;
-//            platf::gamepad_update(platf_input, gamepad.id, state);
+            platf::gamepad_update(platf_input, gamepad.id, state);
 
             gamepad.back_timeout_id = nullptr;
           };
@@ -1220,15 +1221,17 @@ sunshine_callbacks::callJavaOnKeyboard(VKEY_MENU, true, flags);
       }
     }
 
-//    platf::gamepad_update(platf_input, gamepad.id, gamepad_state);
-    sunshine_callbacks::callJavaOnGamepad(
-      gamepad_state.buttonFlags,
-      gamepad_state.lt,
-      gamepad_state.rt,
-      gamepad_state.lsX,
-      gamepad_state.lsY,
-      gamepad_state.rsX,
-      gamepad_state.rsY);
+    platf::gamepad_update(platf_input, gamepad.id, gamepad_state);
+    if (!uinput_gamepad_client::is_enabled()) {
+      sunshine_callbacks::callJavaOnGamepad(
+        gamepad_state.buttonFlags,
+        gamepad_state.lt,
+        gamepad_state.rt,
+        gamepad_state.lsX,
+        gamepad_state.lsY,
+        gamepad_state.rsX,
+        gamepad_state.rsY);
+    }
 
     gamepad.gamepad_state = gamepad_state;
   }

@@ -54,6 +54,7 @@ add_library(
         nvhttp.cpp
         file_handler.cpp
         input.cpp
+        uinput_gamepad_client.cpp
         video.cpp
         video_colorspace.cpp
 )
@@ -77,3 +78,14 @@ target_link_libraries(
         simple-web-server
         ${Boost_LIBRARIES}
 )
+
+# Standalone root helper packaged as a PIE executable in nativeLibraryDir
+add_executable(uinput_gamepad uinput_gamepad.cpp)
+set_target_properties(uinput_gamepad PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+        PREFIX "lib"
+        OUTPUT_NAME "uinput_gamepad"
+        SUFFIX ".so"
+)
+target_compile_options(uinput_gamepad PRIVATE -fPIE)
+target_link_options(uinput_gamepad PRIVATE -pie)

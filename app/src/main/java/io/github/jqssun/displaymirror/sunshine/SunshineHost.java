@@ -40,6 +40,7 @@ public class SunshineHost {
     SunshineServer.setSunshineName(name);
     Set<String> ips = getWifiIpAddresses(context);
     updateHevcMode();
+    updateUinputGamepadMode(context);
 
     new Thread(
             () -> {
@@ -133,6 +134,16 @@ public class SunshineHost {
       return;
     }
     SunshineServer.setHevcSupported(_hasH265Encoder());
+  }
+
+  public static void updateUinputGamepadMode(Context context) {
+    if (context != null) {
+      File sockFile = new File(context.getFilesDir(), "uinput_gamepad.sock");
+      SunshineServer.setUinputSocketPath(sockFile.getAbsolutePath());
+    }
+    boolean enabled = Pref.getSunshineUinputGamepad();
+    SunshineServer.setUinputGamepadEnabled(enabled);
+    State.log("Virtual Gamepad (Root / uinput) " + (enabled ? "enabled" : "disabled"));
   }
 
   private static boolean _hasH265Encoder() {

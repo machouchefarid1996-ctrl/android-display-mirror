@@ -1,6 +1,9 @@
 package io.github.jqssun.displaymirror.sunshine;
 
+import android.content.Context;
 import android.hardware.input.IInputManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.InputDevice;
@@ -10,9 +13,15 @@ import android.view.KeyEvent;
 import android.view.KeyEventHidden;
 import android.view.MotionEvent;
 import android.view.MotionEventHidden;
+import android.widget.Toast;
 import dev.rikka.tools.refine.Refine;
+import io.github.jqssun.displaymirror.Pref;
+import io.github.jqssun.displaymirror.State;
 import io.github.jqssun.displaymirror.shizuku.ServiceUtils;
 import io.github.jqssun.displaymirror.shizuku.ShizukuUtils;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.InputStreamReader;
 
 // translates a sunshine controller state into android gamepad input.
 // digital buttons inject as key events (so the dpad drives ui navigation),
@@ -61,11 +70,124 @@ public class SunshineGamepad {
   private static IInputManager inputManager;
   private static int prevButtons = 0;
 
+  private static final Object helperLock = new Object();
+  private static Process rootHelperProcess = null;
+  private static volatile boolean stoppingHelper = false;
+
   public static void initialize() {
     prevButtons = 0;
     if (ShizukuUtils.hasPermission()) {
       inputManager = ServiceUtils.getInputManager();
     }
+    Context context = State.getContext();
+    if (context != null) {
+      SunshineHost.updateUinputGamepadMode(context);
+    }
+  }
+
+  public static void startRootHelper(String socketPath) {
+    Context context = State.getContext();
+    if (context == null) {
+      Log.e(TAG, "Cannot start uinput helper: app context is null");
+      return;
+    }
+
+    File helperBin = new File(context.getApplicationInfo().nativeLibraryDir, "libuinput_gamepad.so");
+    if (!helperBin.exists()) {
+      String msg = "Virtual Gamepad helper missing: " + helperBin.getAbsolutePath();
+      Log.e(TAG, msg);
+      State.log(msg);
+      _showStatusToast(context, msg);
+      return;
+    }
+
+    synchronized (helperLock) {
+      if (rootHelperProcess != null && rootHelperProcess.isAlive()) {
+        return;
+      }
+      stoppingHelper = false;
+      String cmd = "'" + helperBin.getAbsolutePath() + "' '" + socketPath + "'";
+      try {
+        Process process =
+            new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+        rootHelperProcess = process;
+        State.log("Launched root uinput gamepad helper");
+
+        Thread monitor =
+            new Thread(
+                () -> {
+                  StringBuilder output = new StringBuilder();
+                  try (BufferedReader reader =
+                      new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                      Log.w(TAG, "uinput_gamepad: " + line);
+                      if (output.length() < 512) {
+                        if (output.length() > 0) output.append(' ');
+                        output.append(line);
+                      }
+                    }
+                  } catch (Exception ignored) {
+                  }
+
+                  int exitCode = -1;
+                  try {
+                    exitCode = process.waitFor();
+                  } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                  }
+
+                  synchronized (helperLock) {
+                    if (rootHelperProcess == process) {
+                      rootHelperProcess = null;
+                    }
+                  }
+
+                  if (!stoppingHelper && exitCode != 0) {
+                    String detail = output.toString().trim();
+                    String errMsg;
+                    if (exitCode == 2 || detail.contains("/dev/uinput")) {
+                      errMsg = "Virtual Gamepad failed: cannot open /dev/uinput";
+                    } else if (exitCode == 13 || exitCode == 126 || detail.toLowerCase().contains("denied")) {
+                      errMsg = "Virtual Gamepad failed: root (su) denied";
+                    } else if (!detail.isEmpty()) {
+                      errMsg = "Virtual Gamepad failed: " + detail;
+                    } else {
+                      errMsg = "Virtual Gamepad failed (su exit code " + exitCode + ")";
+                    }
+                    Log.e(TAG, errMsg + " [raw=" + detail + "]");
+                    State.log(errMsg);
+                    _showStatusToast(context, errMsg);
+                  }
+                },
+                "uinput-helper-monitor");
+        monitor.setDaemon(true);
+        monitor.start();
+      } catch (Exception e) {
+        String errMsg = "Virtual Gamepad failed: cannot execute su (" + e.getMessage() + ")";
+        Log.e(TAG, errMsg, e);
+        State.log(errMsg);
+        _showStatusToast(context, errMsg);
+      }
+    }
+  }
+
+  public static void stopRootHelper() {
+    synchronized (helperLock) {
+      stoppingHelper = true;
+      if (rootHelperProcess != null) {
+        Process p = rootHelperProcess;
+        rootHelperProcess = null;
+        if (p.isAlive()) {
+          p.destroy();
+        }
+      }
+    }
+  }
+
+  private static void _showStatusToast(Context context, String message) {
+    new Handler(Looper.getMainLooper())
+        .post(() -> Toast.makeText(context.getApplicationContext(), message, Toast.LENGTH_LONG).show());
   }
 
   public static void handleGamepadState(
