@@ -471,7 +471,7 @@ namespace sunshine_callbacks {
         AMediaFormat *format = AMediaFormat_new();
         AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, config.videoFormat == 1 ? "video/hevc" : "video/avc");
 
-        auto encodeFrameRate = config.framerate < 60 ? 60 : config.framerate;
+        auto encodeFrameRate = config.framerate > 0 ? config.framerate : 60;
         // base config (API 21+)
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, config.width);
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, config.height);
@@ -495,8 +495,14 @@ namespace sunshine_callbacks {
             }
             AMediaFormat_setInt32(format, "level", 65536); // HEVCMainTierLevel51
         } else {
-            AMediaFormat_setInt32(format, "profile", 0x08); // HIGH profile
-            AMediaFormat_setInt32(format, "level", 0x200); // Level 4.2
+            // Use Baseline profile for low-res handheld clients (e.g. New 3DS MVD decoder)
+            if (config.width <= 800 && config.height <= 480) {
+                AMediaFormat_setInt32(format, "profile", 0x01); // AVCProfileBaseline
+                AMediaFormat_setInt32(format, "level", 0x200); // AVCLevel31
+            } else {
+                AMediaFormat_setInt32(format, "profile", 0x08); // AVCProfileHigh
+                AMediaFormat_setInt32(format, "level", 0x200); // AVCLevel31
+            }
             AMediaFormat_setInt32(format, "vendor.qti-ext-enc-low-latency.enable", 1);
         }
 
