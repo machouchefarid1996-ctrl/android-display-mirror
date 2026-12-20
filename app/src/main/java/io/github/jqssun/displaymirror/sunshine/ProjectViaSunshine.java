@@ -60,22 +60,37 @@ public class ProjectViaSunshine implements Job {
     if (_sendAudio(context)) {
       return;
     }
-    if (mirrors) {
+    boolean is3dsWide = (width == 800 && height == 240);
+    int renderWidth = width;
+    int renderHeight = is3dsWide ? 480 : height;
+
+    if (mirrors || is3dsWide) {
       StreamRenderer pipeline =
           new StreamRenderer(
-              new VirtualDisplayArgs("Sunshine", width, height, frameRate, 160, false),
-              Pref.getRotateWithContent(),
-              Pref.getCropBlackBorders());
+              new VirtualDisplayArgs("Sunshine", renderWidth, renderHeight, frameRate, 160, false),
+              mirrors && Pref.getRotateWithContent(),
+              mirrors && Pref.getCropBlackBorders(),
+              is3dsWide);
       SunshineState.pipeline = pipeline;
       SunshineState.addSession(session);
       pipeline.addOutput(session, surface, width, height);
+      if (is3dsWide) {
+        State.log("3DS wide mode detected: supersampling 800x480 -> 800x240 (5:3)");
+      }
       pipeline.start(
           (input, w, h) -> {
-            if (SunshineState.virtualDisplay == null && State.getMediaProjection() != null) {
+            if (SunshineState.virtualDisplay == null) {
               SunshineState.setVirtualDisplay(
                   CreateVirtualDisplay.createForStream(
-                      new VirtualDisplayArgs("Sunshine", w, h, frameRate, 160, false), input));
-            } else if (SunshineState.virtualDisplay != null) {
+                      new VirtualDisplayArgs(
+                          "Sunshine",
+                          w,
+                          h,
+                          frameRate,
+                          160,
+                          !mirrors && Pref.getRotateWithContent()),
+                      input));
+            } else {
               SunshineState.virtualDisplay.setSurface(input);
             }
             return SunshineState.virtualDisplay;

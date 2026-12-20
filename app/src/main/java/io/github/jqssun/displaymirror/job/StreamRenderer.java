@@ -54,6 +54,7 @@ public class StreamRenderer {
   private final VirtualDisplayArgs args;
   private final boolean rotate;
   private final boolean crop;
+  private final boolean stretchToFill;
   private final FrameSink sink;
   // render thread confined after start()
   private final Map<Long, Output> outputs = new LinkedHashMap<>();
@@ -83,14 +84,20 @@ public class StreamRenderer {
   private LandscapeAutoScaler scaler;
 
   public StreamRenderer(VirtualDisplayArgs args, boolean rotate, boolean crop) {
+    this(args, rotate, crop, false);
+  }
+
+  public StreamRenderer(
+      VirtualDisplayArgs args, boolean rotate, boolean crop, boolean stretchToFill) {
     this.args = args;
     this.rotate = rotate;
     this.crop = crop;
+    this.stretchToFill = stretchToFill;
     this.sink = null;
   }
 
   public StreamRenderer(VirtualDisplayArgs args, boolean rotate, boolean crop, Surface output) {
-    this(args, rotate, crop);
+    this(args, rotate, crop, false);
     addOutput(0, output, args.width, args.height);
   }
 
@@ -99,6 +106,7 @@ public class StreamRenderer {
     this.args = args;
     this.rotate = rotate;
     this.crop = crop;
+    this.stretchToFill = false;
     this.sink = sink;
     this.handler = handler;
   }
@@ -312,6 +320,10 @@ public class StreamRenderer {
   }
 
   private void _applyOutputViewport(Output output) {
+    if (stretchToFill) {
+      GLES20.glViewport(0, 0, output.width, output.height);
+      return;
+    }
     float scale =
         Math.min(output.width / (float) args.width, output.height / (float) args.height);
     int width = Math.round(args.width * scale);
@@ -371,7 +383,9 @@ public class StreamRenderer {
   private void _configureInputTexture(int textureId) {
     GLES20.glBindTexture(GL_TEXTURE_EXTERNAL_OES, textureId);
     GLES20.glTexParameterf(
-        GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST);
+        GL_TEXTURE_EXTERNAL_OES,
+        GLES20.GL_TEXTURE_MIN_FILTER,
+        stretchToFill ? GLES20.GL_LINEAR : GLES20.GL_NEAREST);
     GLES20.glTexParameterf(GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
     GLES20.glTexParameteri(
         GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
