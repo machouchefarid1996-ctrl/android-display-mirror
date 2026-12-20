@@ -9,6 +9,7 @@ import android.util.Log;
 import io.github.jqssun.displaymirror.Pref;
 import io.github.jqssun.displaymirror.State;
 import java.io.File;
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
@@ -49,13 +50,27 @@ public class SunshineHost {
                     context.getFilesDir().getAbsolutePath() + "/sunshine_state.json");
                 writeCertAndKey(context);
                 List<JmDNS> dnsServers = new java.util.ArrayList<>();
+                WifiManager.MulticastLock multicastLock = null;
+                try {
+                  WifiManager wm =
+                      (WifiManager)
+                          context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                  if (wm != null) {
+                    multicastLock = wm.createMulticastLock("SunshineMDNS");
+                    multicastLock.setReferenceCounted(false);
+                    multicastLock.acquire();
+                  }
+                } catch (Exception e) {
+                  Log.w(TAG, "Failed to acquire MulticastLock", e);
+                }
+                final WifiManager.MulticastLock heldMulticastLock = multicastLock;
                 for (String addr : ips) {
                   try {
-                    JmDNS jmdns = JmDNS.create(InetAddress.getByName(addr));
+                    JmDNS jmdns = JmDNS.create(InetAddress.getByName(addr), name);
                     dnsServers.add(jmdns);
                     jmdns.registerService(
-                        ServiceInfo.create("_nvstream._tcp.local.", "Mirror", 47989, "Mirror"));
-                    Log.i(TAG, "JmDNS service registered, IP: " + addr);
+                        ServiceInfo.create("_nvstream._tcp.local.", name, 47989, name));
+                    Log.i(TAG, "JmDNS service registered (" + name + "), IP: " + addr);
                   } catch (Exception e) {
                     Log.e(TAG, "Failed to register JmDNS service on IP " + addr, e);
                   }
@@ -66,6 +81,9 @@ public class SunshineHost {
                             SunshineServer.start();
                             for (JmDNS server : dnsServers) {
                               server.close();
+                            }
+                            if (heldMulticastLock != null && heldMulticastLock.isHeld()) {
+                              heldMulticastLock.release();
                             }
                           } catch (Throwable e) {
                             Log.e(TAG, "server thread quit", e);
@@ -112,10 +130,24 @@ public class SunshineHost {
       while (nis.hasMoreElements()) {
         NetworkInterface ni = nis.nextElement();
         if (!ni.isUp() || ni.isLoopback()) continue;
+        String ifName = ni.getName();
+        if (ifName == null) continue;
+        String lower = ifName.toLowerCase();
+        // Include Wi-Fi, hotspot/AP, Ethernet, and USB tethering; exclude cellular/VPN/container bridges
+        boolean isLanOrHotspot =
+            lower.startsWith("wlan")
+                || lower.startsWith("ap")
+                || lower.startsWith("swlan")
+                || lower.startsWith("softap")
+                || lower.startsWith("eth")
+                || lower.startsWith("rndis")
+                || lower.startsWith("usb");
+        if (!isLanOrHotspot) continue;
         for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
-          if (ia.getAddress() == null) continue;
-          String ip = ia.getAddress().getHostAddress();
-          if (ip != null && ip.startsWith("192.168")) {
+          InetAddress addr = ia.getAddress();
+          if (!(addr instanceof Inet4Address) || !addr.isSiteLocalAddress()) continue;
+          String ip = addr.getHostAddress();
+          if (ip != null) {
             ips.add(ip);
           }
         }
