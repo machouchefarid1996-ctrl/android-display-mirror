@@ -1,6 +1,7 @@
 package io.github.jqssun.displaymirror.sunshine;
 
 import android.content.Context;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Surface;
@@ -63,6 +64,13 @@ public class SunshineServer {
     Context context = State.getContext();
     if (context == null) {
       return;
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && surface != null && frameRate > 0) {
+      try {
+        surface.setFrameRate((float) frameRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+      } catch (Throwable ignored) {
+      }
     }
 
     SunshineMouse.initialize(session, width, height);

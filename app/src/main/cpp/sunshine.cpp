@@ -477,13 +477,13 @@ namespace sunshine_callbacks {
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, config.height);
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_BIT_RATE, config.bitrate * 1000);
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_FRAME_RATE, encodeFrameRate);
-        AMediaFormat_setInt32(format, "max-fps-to-encoder", encodeFrameRate);
+        AMediaFormat_setFloat(format, "max-fps-to-encoder", static_cast<float>(encodeFrameRate));
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_I_FRAME_INTERVAL, 3);
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_COLOR_FORMAT, 2130708361); // COLOR_FormatSurface
         AMediaFormat_setInt32(format, "max-bframes", 0);
         // keys below are NDK-exported as __INTRODUCED_IN(28)
         AMediaFormat_setInt32(format, "operating-rate", encodeFrameRate);
-        AMediaFormat_setInt32(format, "capture-rate", encodeFrameRate);
+        AMediaFormat_setFloat(format, "capture-rate", static_cast<float>(encodeFrameRate));
         AMediaFormat_setInt32(format, "latency", 0);
         AMediaFormat_setInt32(format, "complexity", 10);
 
