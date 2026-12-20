@@ -23,7 +23,13 @@ namespace platf {
     }
 
     int alloc_gamepad(input_t &input, const gamepad_id_t &id, const gamepad_arrival_t &metadata, feedback_queue_t feedback_queue) {
-        return uinput_gamepad_client::alloc_gamepad(id.globalIndex);
+        int res = uinput_gamepad_client::alloc_gamepad(id.globalIndex);
+        if (res == 0 && uinput_gamepad_client::is_gyro_mouse_enabled() && feedback_queue) {
+            // Request 60 Hz gyroscope telemetry from Moonlight client (LI_MOTION_TYPE_GYRO = 0x02)
+            feedback_queue->raise(gamepad_feedback_msg_t::make_motion_event_state(
+                id.clientRelativeIndex, 0x02, 60));
+        }
+        return res;
     }
 
     void free_gamepad(input_t &input, int nr) {
@@ -32,6 +38,10 @@ namespace platf {
 
     void gamepad_update(input_t &input, int nr, const gamepad_state_t &gamepad_state) {
         uinput_gamepad_client::gamepad_update(nr, gamepad_state);
+    }
+
+    void gamepad_motion(input_t &input, const gamepad_motion_t &motion) {
+        uinput_gamepad_client::gamepad_motion(motion);
     }
     std::string get_mac_address(const std::string_view &address) {
         // TODO

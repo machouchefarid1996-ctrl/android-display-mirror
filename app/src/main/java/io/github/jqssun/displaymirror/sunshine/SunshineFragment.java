@@ -134,6 +134,15 @@ public class SunshineFragment extends Fragment {
           SunshineHost.updateUinputGamepadMode(requireContext());
         });
 
+    MaterialSwitch uinputGyroMouseCheckbox =
+        view.findViewById(R.id.sunshine_uinput_gyro_mouse_checkbox);
+    uinputGyroMouseCheckbox.setChecked(Pref.getSunshineUinputGyroMouse());
+    uinputGyroMouseCheckbox.setOnCheckedChangeListener(
+        (b, c) -> {
+          preferences.edit().putBoolean(Pref.KEY_SUNSHINE_UINPUT_GYRO_MOUSE, c).apply();
+          SunshineHost.updateUinputGamepadMode(requireContext());
+        });
+
     boolean autoConnect = Pref.getSunshineAutoConnectClient();
     autoConnectCheckbox.setChecked(autoConnect);
     clientConnectionContainer.setVisibility(autoConnect ? View.VISIBLE : View.GONE);

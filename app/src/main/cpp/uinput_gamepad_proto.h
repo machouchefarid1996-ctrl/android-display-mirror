@@ -12,6 +12,7 @@ enum Command : uint8_t {
     CMD_UPDATE = 2,
     CMD_FREE = 3,
     CMD_SHUTDOWN = 4,
+    CMD_MOUSE_REL = 5, // lsX = relX, lsY = relY
 };
 
 // Moonlight / Sunshine buttonFlags (matches platf::* in platform/common.h)

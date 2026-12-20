@@ -276,6 +276,11 @@ Java_io_github_jqssun_displaymirror_sunshine_SunshineServer_setUinputGamepadEnab
 }
 
 JNIEXPORT void JNICALL
+Java_io_github_jqssun_displaymirror_sunshine_SunshineServer_setUinputGyroMouseEnabled(JNIEnv *env, jclass clazz, jboolean enabled) {
+    uinput_gamepad_client::set_gyro_mouse_enabled(enabled == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
 Java_io_github_jqssun_displaymirror_sunshine_SunshineServer_setUinputSocketPath(JNIEnv *env, jclass clazz, jstring path) {
     if (path == nullptr) {
         return;

@@ -2,8 +2,11 @@
 #include "uinput_gamepad_proto.h"
 #include "logging.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -23,8 +26,19 @@ namespace uinput_gamepad_client {
 namespace {
 
 std::atomic<bool> g_enabled {false};
+std::atomic<bool> g_gyro_mouse_enabled {false};
 std::atomic<bool> g_stopping {false};
 std::atomic<int> g_client_fd {-1};
+
+std::mutex g_gyro_mutex;
+std::chrono::steady_clock::time_point g_last_gyro_time {};
+bool g_has_last_gyro_time = false;
+float g_accum_x = 0.0f;
+float g_accum_y = 0.0f;
+
+constexpr uint8_t MOTION_TYPE_GYRO = 0x02;
+constexpr float GYRO_DEADZONE_DPS = 0.5f;
+constexpr float GYRO_SENSITIVITY_PX_PER_DEG = 12.0f;
 
 std::mutex g_lifecycle_mutex;
 std::mutex g_send_mutex;
@@ -133,19 +147,36 @@ void stop_locked() {
     }
 
     g_allocated_mask.store(0, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> glock(g_gyro_mutex);
+        g_has_last_gyro_time = false;
+        g_accum_x = 0.0f;
+        g_accum_y = 0.0f;
+    }
 }
 
 } // namespace
 
 void set_enabled(bool enabled) {
     bool prev = g_enabled.exchange(enabled, std::memory_order_acq_rel);
-    if (prev && !enabled) {
+    if (prev && !enabled && !g_gyro_mouse_enabled.load(std::memory_order_acquire)) {
         shutdown();
     }
 }
 
 bool is_enabled() {
     return g_enabled.load(std::memory_order_acquire);
+}
+
+void set_gyro_mouse_enabled(bool enabled) {
+    bool prev = g_gyro_mouse_enabled.exchange(enabled, std::memory_order_acq_rel);
+    if (prev && !enabled && !g_enabled.load(std::memory_order_acquire)) {
+        shutdown();
+    }
+}
+
+bool is_gyro_mouse_enabled() {
+    return g_gyro_mouse_enabled.load(std::memory_order_acquire);
 }
 
 bool is_connected() {
@@ -158,7 +189,8 @@ void set_socket_path(const std::string &path) {
 }
 
 void ensure_started() {
-    if (!g_enabled.load(std::memory_order_acquire)) {
+    if (!g_enabled.load(std::memory_order_acquire) &&
+        !g_gyro_mouse_enabled.load(std::memory_order_acquire)) {
         return;
     }
 
@@ -279,6 +311,57 @@ void gamepad_update(int nr, const platf::gamepad_state_t &state) {
     pkt.lsY = state.lsY;
     pkt.rsX = state.rsX;
     pkt.rsY = state.rsY;
+    send_packet(pkt);
+}
+
+void gamepad_motion(const platf::gamepad_motion_t &motion) {
+    if (!g_gyro_mouse_enabled.load(std::memory_order_acquire)) {
+        return;
+    }
+    if (motion.motionType != MOTION_TYPE_GYRO) {
+        return;
+    }
+
+    ensure_started();
+
+    const auto now = std::chrono::steady_clock::now();
+    int16_t rel_x = 0;
+    int16_t rel_y = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_gyro_mutex);
+        float dt = 1.0f / 60.0f;
+        if (g_has_last_gyro_time) {
+            dt = std::chrono::duration<float>(now - g_last_gyro_time).count();
+            dt = std::clamp(dt, 0.001f, 0.05f);
+        }
+        g_last_gyro_time = now;
+        g_has_last_gyro_time = true;
+
+        // Moonlight/SDL gyro axes (deg/s): +y = yaw left, +x = pitch up
+        float yaw = std::abs(motion.y) >= GYRO_DEADZONE_DPS ? motion.y : 0.0f;
+        float pitch = std::abs(motion.x) >= GYRO_DEADZONE_DPS ? motion.x : 0.0f;
+
+        g_accum_x += (-yaw) * dt * GYRO_SENSITIVITY_PX_PER_DEG;
+        g_accum_y += (-pitch) * dt * GYRO_SENSITIVITY_PX_PER_DEG;
+
+        float ix = std::trunc(g_accum_x);
+        float iy = std::trunc(g_accum_y);
+        g_accum_x -= ix;
+        g_accum_y -= iy;
+
+        rel_x = static_cast<int16_t>(std::clamp(ix, -32767.0f, 32767.0f));
+        rel_y = static_cast<int16_t>(std::clamp(iy, -32767.0f, 32767.0f));
+    }
+
+    if (rel_x == 0 && rel_y == 0) {
+        return;
+    }
+
+    uinput_gamepad::Packet pkt {};
+    pkt.magic = uinput_gamepad::PROTO_MAGIC;
+    pkt.cmd = uinput_gamepad::CMD_MOUSE_REL;
+    pkt.lsX = rel_x;
+    pkt.lsY = rel_y;
     send_packet(pkt);
 }
 

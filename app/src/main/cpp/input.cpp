@@ -1078,7 +1078,7 @@ sunshine_callbacks::callJavaOnKeyboard(VKEY_MENU, true, flags);
       from_netfloat(packet->z),
     };
 
-//    platf::gamepad_motion(platf_input, motion);
+    platf::gamepad_motion(platf_input, motion);
   }
 
   /**

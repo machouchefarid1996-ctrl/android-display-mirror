@@ -142,8 +142,14 @@ public class SunshineHost {
       SunshineServer.setUinputSocketPath(sockFile.getAbsolutePath());
     }
     boolean enabled = Pref.getSunshineUinputGamepad();
+    boolean gyroMouse = Pref.getSunshineUinputGyroMouse();
     SunshineServer.setUinputGamepadEnabled(enabled);
-    State.log("Virtual Gamepad (Root / uinput) " + (enabled ? "enabled" : "disabled"));
+    SunshineServer.setUinputGyroMouseEnabled(gyroMouse);
+    State.log(
+        "Virtual Gamepad (Root / uinput) "
+            + (enabled ? "enabled" : "disabled")
+            + ", Gyro-to-Mouse "
+            + (gyroMouse ? "enabled" : "disabled"));
   }
 
   private static boolean _hasH265Encoder() {

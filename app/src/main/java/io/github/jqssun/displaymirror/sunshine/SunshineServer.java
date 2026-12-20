@@ -119,6 +119,8 @@ public class SunshineServer {
 
   public static native void setUinputGamepadEnabled(boolean enabled);
 
+  public static native void setUinputGyroMouseEnabled(boolean enabled);
+
   public static native void setUinputSocketPath(String path);
 
   public static native void stopUinputGamepad();

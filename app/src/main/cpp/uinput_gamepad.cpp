@@ -194,6 +194,92 @@ struct VirtualGamepad {
     }
 };
 
+struct VirtualMouse {
+    int fd = -1;
+
+    bool create() {
+        if (fd >= 0) {
+            return true;
+        }
+
+        int ufd = open("/dev/uinput", O_WRONLY | O_NONBLOCK);
+        if (ufd < 0) {
+            std::fprintf(stderr, "ERROR: Failed to open /dev/uinput for mouse: %s (errno=%d)\n",
+                         std::strerror(errno), errno);
+            std::fflush(stderr);
+            return false;
+        }
+
+        auto fail = [&]() -> bool {
+            std::fprintf(stderr, "ERROR: Failed to configure /dev/uinput mouse: %s (errno=%d)\n",
+                         std::strerror(errno), errno);
+            std::fflush(stderr);
+            close(ufd);
+            return false;
+        };
+
+        if (ioctl(ufd, UI_SET_EVBIT, EV_KEY) < 0) return fail();
+        if (ioctl(ufd, UI_SET_EVBIT, EV_REL) < 0) return fail();
+        if (ioctl(ufd, UI_SET_EVBIT, EV_SYN) < 0) return fail();
+
+        if (ioctl(ufd, UI_SET_KEYBIT, BTN_LEFT) < 0) return fail();
+        if (ioctl(ufd, UI_SET_KEYBIT, BTN_RIGHT) < 0) return fail();
+        if (ioctl(ufd, UI_SET_KEYBIT, BTN_MIDDLE) < 0) return fail();
+
+        if (ioctl(ufd, UI_SET_RELBIT, REL_X) < 0) return fail();
+        if (ioctl(ufd, UI_SET_RELBIT, REL_Y) < 0) return fail();
+
+        struct uinput_user_dev uidev {};
+        std::snprintf(uidev.name, sizeof(uidev.name), "Sunshine Virtual Gyro Mouse");
+        uidev.id.bustype = BUS_USB;
+        uidev.id.vendor = 0x046d;  // Logitech
+        uidev.id.product = 0xc077; // Standard USB Optical Mouse
+        uidev.id.version = 0x0111;
+
+        if (write(ufd, &uidev, sizeof(uidev)) != static_cast<ssize_t>(sizeof(uidev))) {
+            return fail();
+        }
+        if (ioctl(ufd, UI_DEV_CREATE) < 0) {
+            return fail();
+        }
+
+        fd = ufd;
+        return true;
+    }
+
+    void move_rel(int16_t dx, int16_t dy) {
+        if (fd < 0 && !create()) {
+            return;
+        }
+        struct input_event events[3];
+        size_t count = 0;
+
+        auto emit = [&](uint16_t type, uint16_t code, int32_t value) {
+            events[count].time.tv_sec = 0;
+            events[count].time.tv_usec = 0;
+            events[count].type = type;
+            events[count].code = code;
+            events[count].value = value;
+            ++count;
+        };
+
+        if (dx != 0) emit(EV_REL, REL_X, dx);
+        if (dy != 0) emit(EV_REL, REL_Y, dy);
+        if (count == 0) return;
+        emit(EV_SYN, SYN_REPORT, 0);
+
+        (void) write(fd, events, static_cast<ssize_t>(count * sizeof(struct input_event)));
+    }
+
+    void destroy() {
+        if (fd >= 0) {
+            ioctl(fd, UI_DEV_DESTROY);
+            close(fd);
+            fd = -1;
+        }
+    }
+};
+
 bool read_exact(int fd, void *buf, size_t len) {
     auto *p = static_cast<uint8_t *>(buf);
     size_t remaining = len;
@@ -277,6 +363,7 @@ int main(int argc, char **argv) {
     }
 
     std::array<VirtualGamepad, uinput_gamepad::MAX_CONTROLLERS> gamepads {};
+    VirtualMouse mouse {};
     uinput_gamepad::Packet pkt {};
 
     while (g_running && read_exact(input_fd, &pkt, sizeof(pkt))) {
@@ -285,6 +372,10 @@ int main(int argc, char **argv) {
         }
         if (pkt.cmd == uinput_gamepad::CMD_SHUTDOWN) {
             break;
+        }
+        if (pkt.cmd == uinput_gamepad::CMD_MOUSE_REL) {
+            mouse.move_rel(pkt.lsX, pkt.lsY);
+            continue;
         }
         if (pkt.controller >= uinput_gamepad::MAX_CONTROLLERS) {
             continue;
@@ -312,6 +403,7 @@ int main(int argc, char **argv) {
     for (auto &gp : gamepads) {
         gp.destroy();
     }
+    mouse.destroy();
 
     if (close_input_fd) {
         close(input_fd);
