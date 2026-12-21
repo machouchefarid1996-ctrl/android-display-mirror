@@ -482,7 +482,10 @@ namespace sunshine_callbacks {
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, config.height);
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_BIT_RATE, config.bitrate * 1000);
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_FRAME_RATE, encodeFrameRate);
-        AMediaFormat_setFloat(format, "max-fps-to-encoder", static_cast<float>(encodeFrameRate));
+        if (encodeFrameRate < 60) {
+            // Add 5% VSync jitter headroom so GraphicBufferSource doesn't falsely drop on-time frames
+            AMediaFormat_setFloat(format, "max-fps-to-encoder", static_cast<float>(encodeFrameRate) * 1.05f);
+        }
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_I_FRAME_INTERVAL, 3);
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_COLOR_FORMAT, 2130708361); // COLOR_FormatSurface
         AMediaFormat_setInt32(format, "max-bframes", 0);
